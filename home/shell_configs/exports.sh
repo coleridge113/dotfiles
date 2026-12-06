@@ -15,6 +15,9 @@ if command -v /usr/libexec/java_home >/dev/null 2>&1; then
         || /usr/libexec/java_home -v 21 2>/dev/null \
         || /usr/libexec/java_home 2>/dev/null
     )
+    # Use Homebrew's stable opt/ link, not the versioned Cellar path that
+    # disappears on the next upgrade (and breaks long-lived shells)
+    export JAVA_HOME="$(printf '%s' "$JAVA_HOME" | sed -E 's#/Cellar/(openjdk[^/]*)/[^/]+/#/opt/\1/#')"
 
 elif [[ -d "/usr/lib/jvm" ]]; then
     # ----- Linux (Ubuntu, Arch, etc) -----

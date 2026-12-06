@@ -145,7 +145,8 @@ function select-java() {
         fi
 
         if [[ -n "$version" ]]; then
-            JAVA_HOME=$(/usr/libexec/java_home -v "$version" 2>/dev/null)
+            JAVA_HOME=$(/usr/libexec/java_home -v "$version" 2>/dev/null \
+                | sed -E 's#/Cellar/(openjdk[^/]*)/[^/]+/#/opt/\1/#')
         fi
 
     #######################################
