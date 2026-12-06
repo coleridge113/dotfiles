@@ -65,11 +65,23 @@ return {
         },
 
         config = function()
+            -- A shell opened before a Homebrew JDK upgrade hands Neovim a JAVA_HOME
+            -- that no longer exists, which kills jdtls.
+            -- Swap the versioned Cellar path for Homebrew's stable opt/ link.
+            local java_home = vim.env.JAVA_HOME
+            if java_home and not vim.uv.fs_stat(java_home) then
+                local stable = java_home:gsub("/Cellar/(openjdk[^/]*)/[^/]+/", "/opt/%1/")
+                if vim.uv.fs_stat(stable) then
+                    vim.env.JAVA_HOME = stable
+                end
+            end
+
             require("mason").setup()
 
             require("mason-lspconfig").setup({
-                -- Added kotlin_language_server here so Mason auto-installs it
-                ensure_installed = { "lua_ls", "kotlin_language_server" },
+                ensure_installed = { "lua_ls", "kotlin_lsp" },
+                -- Mason-installed servers start automatically; this one is replaced by kotlin_lsp
+                automatic_enable = { exclude = { "kotlin_language_server" } },
             })
 
             local capabilities = require("cmp_nvim_lsp").default_capabilities()
@@ -105,6 +117,27 @@ return {
                 end,
             })
 
+            -- kotlin_lsp sends 'gd' into libraries as jar:// (and jrt:// for the JDK)
+            -- URIs. Fetch their decompiled text before Neovim moves the cursor there.
+            vim.api.nvim_create_autocmd("BufReadCmd", {
+                pattern = { "jar://*", "jrt://*" },
+                callback = function(opt)
+                    local client = vim.lsp.get_clients({ name = "kotlin_lsp" })[1]
+                    if not client then
+                        return
+                    end
+
+                    local result = client:request_sync("workspace/textDocumentContent", { uri = opt.match }, 10000, 0)
+                    if result and result.result then
+                        local lines = vim.split(result.result.text, "\n")
+                        vim.api.nvim_buf_set_lines(opt.buf, 0, -1, false, lines)
+                        vim.bo[opt.buf].buftype = "nofile"
+                        vim.bo[opt.buf].modifiable = false
+                        vim.bo[opt.buf].filetype = opt.match:match("%.java$") and "java" or "kotlin"
+                    end
+                end,
+            })
+
             ------------------------------------------------
             -- Lua
             ------------------------------------------------
@@ -117,11 +150,46 @@ return {
             ------------------------------------------------
             -- TypeScript
             ------------------------------------------------
+            -- TypeScript 7+ ships no tsserver.js, so ts_ls would fall back to its
+            -- bundled older TS. Those projects use tsc's built-in LSP instead.
+            local function uses_native_ts(root)
+                local ts = vim.fs.joinpath(root, "node_modules/typescript")
+                return vim.uv.fs_stat(vim.fs.joinpath(ts, "package.json")) ~= nil
+                    and vim.uv.fs_stat(vim.fs.joinpath(ts, "lib/tsserver.js")) == nil
+            end
+
+            local ts_ls_root_dir = vim.lsp.config.ts_ls.root_dir
             vim.lsp.config("ts_ls", {
                 capabilities = capabilities,
                 on_attach = on_attach,
+                root_dir = function(bufnr, on_dir)
+                    ts_ls_root_dir(bufnr, function(root)
+                        if not uses_native_ts(root) then
+                            on_dir(root)
+                        end
+                    end)
+                end,
             })
             vim.lsp.enable("ts_ls")
+
+            -- Only TS 7+ projects, run with the project's own tsc; skips the
+            -- others quietly instead of warning
+            vim.lsp.config("tsc", {
+                capabilities = capabilities,
+                on_attach = on_attach,
+                cmd = function(dispatchers, config)
+                    local bin = vim.fs.joinpath(config.root_dir, "node_modules/.bin/tsc")
+                    return vim.lsp.rpc.start({ bin, "--lsp", "--stdio" }, dispatchers)
+                end,
+                root_dir = function(bufnr, on_dir)
+                    ts_ls_root_dir(bufnr, function(root)
+                        if uses_native_ts(root) then
+                            on_dir(root)
+                        end
+                    end)
+                end,
+            })
+            vim.lsp.enable("tsc")
 
             ------------------------------------------------
             -- C++
@@ -135,33 +203,13 @@ return {
             ------------------------------------------------
             -- Kotlin
             ------------------------------------------------
-            vim.lsp.config("kotlin_language_server", {
+            -- JetBrains' kotlin-lsp. Replaces kotlin_language_server, which bundles
+            -- Kotlin 2.1 (can't read 2.3+ libraries) and can't open Android .aar deps.
+            vim.lsp.config("kotlin_lsp", {
                 capabilities = capabilities,
                 on_attach = on_attach,
-                init_options = {
-                    storagePath = vim.fn.resolve(vim.fn.stdpath("cache") .. "/kotlin_language_server"),
-                },
-                root_dir = function(bufnr, on_dir)
-                    local path = vim.api.nvim_buf_get_name(bufnr)
-
-                    if not path or path == "" then
-                        on_dir(vim.fn.getcwd())
-                        return
-                    end
-
-                    local root = vim.fs.root(path, {
-                        "settings.gradle",
-                        "settings.gradle.kts",
-                        "build.gradle",
-                        "build.gradle.kts",
-                        "pom.xml",
-                        ".git",
-                    })
-
-                    on_dir(root or vim.fs.dirname(path))
-                end,
             })
-            vim.lsp.enable("kotlin_language_server")
+            vim.lsp.enable("kotlin_lsp")
             ------------------------------------------------
             -- Java (jdtls) - Native Neovim 0.12 Config
             ------------------------------------------------
