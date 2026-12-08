@@ -42,6 +42,10 @@ vim.api.nvim_create_autocmd("TermOpen", {
 vim.api.nvim_create_autocmd({"BufRead"}, {
   pattern = "*",
   callback = function(args)
+    -- Read-only buffers (quickfix, help) can't be converted
+    if not vim.bo[args.buf].modifiable then
+      return
+    end
     vim.bo[args.buf].fileformat = "unix"
     -- Remove carriage returns in-place
     vim.cmd([[%s/\r//ge]])

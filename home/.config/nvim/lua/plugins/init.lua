@@ -117,26 +117,8 @@ return {
                 end,
             })
 
-            -- kotlin_lsp sends 'gd' into libraries as jar:// (and jrt:// for the JDK)
-            -- URIs. Fetch their decompiled text before Neovim moves the cursor there.
-            vim.api.nvim_create_autocmd("BufReadCmd", {
-                pattern = { "jar://*", "jrt://*" },
-                callback = function(opt)
-                    local client = vim.lsp.get_clients({ name = "kotlin_lsp" })[1]
-                    if not client then
-                        return
-                    end
-
-                    local result = client:request_sync("workspace/textDocumentContent", { uri = opt.match }, 10000, 0)
-                    if result and result.result then
-                        local lines = vim.split(result.result.text, "\n")
-                        vim.api.nvim_buf_set_lines(opt.buf, 0, -1, false, lines)
-                        vim.bo[opt.buf].buftype = "nofile"
-                        vim.bo[opt.buf].modifiable = false
-                        vim.bo[opt.buf].filetype = opt.match:match("%.java$") and "java" or "kotlin"
-                    end
-                end,
-            })
+            -- kotlin_lsp 'gd' into libraries: real sources when available, else decompiled
+            require("config.jar_sources").setup()
 
             ------------------------------------------------
             -- Lua
