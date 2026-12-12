@@ -49,8 +49,8 @@ if [[ $OS == "Darwin" ]]; then
         exit 1
     fi
 
-    local brewfile="$DOT_HOME/brew/Brewfile"
-    if [ -f "$brewfile"]; then
+    brewfile="$DOT_HOME/brew/Brewfile"
+    if [ -f "$brewfile" ]; then
         echo "Brewfile found."
         echo "Installing dependencies..."
         brew bundle --file="$brewfile"
@@ -190,6 +190,13 @@ fi
 
 # Gemini / AGY
 if [ -d "$DOT_HOME/.gemini/" ]; then
-    ln -sfn "$DOT_HOME/.gemini/config/skills $HOME/.gemini/config/"
+    mkdir -p "$HOME/.gemini/config"
+    ln -sfn "$DOT_HOME/.gemini/config/skills" "$HOME/.gemini/config/"
     echo "Linked .gemini"
+fi
+
+# Rex
+if [ -d "$DOT_HOME/.config/rex" ]; then
+    ln -sfn "$DOT_HOME/.config/rex" "$HOME/.config/"
+    echo "Linked rex"
 fi
