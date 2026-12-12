@@ -548,11 +548,23 @@ return {
             -- Force manual so UFO can manage folds itself
             vim.o.foldmethod = 'manual'
 
+            -- Sidebars/UI buffers: no folds (neo-tree's indented children were
+            -- being folded into "..." right after expanding a directory)
+            local no_fold_ft = { ["neo-tree"] = true, ["neo-tree-popup"] = true, harpoon = true, minimap = true }
+
             require("ufo").setup({
                 provider_selector = function(bufnr, filetype, buftype)
-                    -- If you want specific overrides, keep them,
-                    -- otherwise treesitter is usually enough.
+                    if no_fold_ft[filetype] or buftype ~= "" then
+                        return ""
+                    end
                     return { "treesitter", "indent" }
+                end,
+            })
+
+            vim.api.nvim_create_autocmd("FileType", {
+                pattern = { "neo-tree", "neo-tree-popup" },
+                callback = function()
+                    vim.opt_local.foldenable = false
                 end,
             })
 
