@@ -59,7 +59,7 @@ return {
     {
         "neovim/nvim-lspconfig",
         dependencies = {
-            { "williamboman/mason.nvim", build = ":MasonUpdate" },
+            { "williamboman/mason.nvim" },
             "williamboman/mason-lspconfig.nvim",
             "hrsh7th/cmp-nvim-lsp",
         },
