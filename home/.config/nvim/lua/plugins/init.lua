@@ -453,13 +453,33 @@ return {
                 "html", "css", "scss", "json", "lua", "markdown", "markdown_inline",
                 "bash", "yaml", "vim", "vimdoc", "query",
             }
+            -- Windows: build parsers with llvm-mingw, not the missing MSVC toolchain
+            if vim.fn.has("win32") == 1 and vim.fn.executable("clang") == 1 and not vim.env.CC then
+                vim.env.CC = "clang"
+                vim.env.CFLAGS = "--target=x86_64-w64-windows-gnu"
+            end
             require("nvim-treesitter").install(parsers)
+
+            -- A blank line under a ".method()" line keeps that line's indent
+            -- (treesitter sends it to column 0 when there is no semicolon yet)
+            _G.js_indent = function()
+                local lnum = vim.v.lnum
+                local prev = vim.fn.prevnonblank(lnum - 1)
+                local text = vim.fn.getline(prev)
+                if vim.fn.getline(lnum):match("^%s*$") and text:match("^%s*%.") and not text:match("[;{]%s*$") then
+                    return vim.fn.indent(prev)
+                end
+                return require("nvim-treesitter").indentexpr()
+            end
 
             vim.api.nvim_create_autocmd("FileType", {
                 callback = function(args)
                     local lang = vim.treesitter.language.get_lang(vim.bo[args.buf].filetype)
                     if lang and pcall(vim.treesitter.start, args.buf, lang) then
                         vim.bo[args.buf].indentexpr = "v:lua.require'nvim-treesitter'.indentexpr()"
+                        if lang == "javascript" then
+                            vim.bo[args.buf].indentexpr = "v:lua.js_indent()"
+                        end
                     end
                 end,
             })
@@ -760,6 +780,10 @@ return {
                 discovered_themes = { { name = "Default", colorscheme = "default" } }
             end
 
+            -- Windows: themery mangles its empty default path and warns on every start
+            if vim.fn.has("win32") == 1 then
+                require("themery.constants").DEFAULT_SETTINGS.themeConfigFile = "./v:null"
+            end
             require("themery").setup({
                 themes = discovered_themes,
                 livePreview = true,

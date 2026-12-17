@@ -92,9 +92,6 @@ vim.api.nvim_create_autocmd('LspAttach', {
         vim.keymap.set('n', '<leader>rn', vim.lsp.buf.rename, { desc = "LSP: rename" })
         vim.keymap.set({ 'n', 'v' }, '<leader>ca', vim.lsp.buf.code_action, { desc = "LSP: code action" })
         vim.keymap.set("n", "gr", require("telescope.builtin").lsp_references)
-        vim.keymap.set('n', '<leader>f', function()
-            vim.lsp.buf.format { async = true }
-        end, { desc = "LSP: format" })
     end,
 })
 
