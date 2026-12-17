@@ -259,7 +259,6 @@ return {
         dependencies = {
             "hrsh7th/cmp-nvim-lsp",
             "L3MON4D3/LuaSnip",
-            "saadparwaiz1/cmp_luasnip",
         },
         config = function()
             local cmp = require("cmp")
@@ -279,7 +278,6 @@ return {
                 sources = cmp.config.sources({
                     { name = "supermaven" },
                     { name = "nvim_lsp" },
-                    { name = "luasnip" },
                 }),
             })
         end,
@@ -455,11 +453,35 @@ return {
             }
             require("nvim-treesitter").install(parsers)
 
+            -- Treesitter indent, except that a line following a `.method()` chain
+            -- line keeps that line's indent (so `o` on `.where()` stays aligned
+            -- instead of jumping back to the statement's column).
+            function _G.ts_chain_indentexpr()
+                local prev = vim.fn.prevnonblank(vim.v.lnum - 1)
+                local line = prev > 0 and vim.fn.getline(prev) or ""
+                if line:match("^%s*%.") then
+                    -- ends with an opener (`.getBy({`): indent one level deeper
+                    if line:match("[%(%[{]%s*$") then
+                        return vim.fn.indent(prev) + vim.fn.shiftwidth()
+                    end
+                    return vim.fn.indent(prev)
+                end
+                return require("nvim-treesitter").indentexpr()
+            end
+
+            local chain_fts = {
+                javascript = true, javascriptreact = true,
+                typescript = true, typescriptreact = true,
+            }
+
             vim.api.nvim_create_autocmd("FileType", {
                 callback = function(args)
-                    local lang = vim.treesitter.language.get_lang(vim.bo[args.buf].filetype)
+                    local ft = vim.bo[args.buf].filetype
+                    local lang = vim.treesitter.language.get_lang(ft)
                     if lang and pcall(vim.treesitter.start, args.buf, lang) then
-                        vim.bo[args.buf].indentexpr = "v:lua.require'nvim-treesitter'.indentexpr()"
+                        vim.bo[args.buf].indentexpr = chain_fts[ft]
+                            and "v:lua.ts_chain_indentexpr()"
+                            or "v:lua.require'nvim-treesitter'.indentexpr()"
                     end
                 end,
             })
